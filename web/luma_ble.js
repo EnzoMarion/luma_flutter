@@ -9,6 +9,10 @@ window.lumaBle = (() => {
     supported: () => !!navigator.bluetooth && window.isSecureContext,
     onDisconnected: (callback) => { disconnected = callback; },
     request: async (legacy, rgb, write) => {
+      // Web Bluetooth accepts UUID strings only in their canonical lowercase form.
+      legacy = legacy.toLowerCase();
+      rgb = rgb.toLowerCase();
+      write = write.toLowerCase();
       // The chooser must be opened before the first await to keep user activation.
       let choice;
       try {
