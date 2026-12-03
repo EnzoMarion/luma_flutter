@@ -4,6 +4,7 @@ build/
 *.iml
 .idea/
 android/local.properties
+android/.kotlin/
 android/key.properties
 *.jks
 ios/Pods/

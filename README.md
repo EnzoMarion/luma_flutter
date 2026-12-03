@@ -1,6 +1,6 @@
 # Luma — application Flutter
 
-Application de commande d'un panneau LED 32 × 8 piloté par un ESP32 en Bluetooth Low Energy (BLE). Elle reconnaît l'ancien panneau MAX7219 rouge et le nouveau panneau RGB WS2812B. Le même code Flutter est prévu pour Android et iOS.
+Application de commande d'un panneau LED 32 × 8 piloté par un ESP32 en Bluetooth Low Energy (BLE). Elle reconnaît l'ancien panneau MAX7219 rouge et le nouveau panneau RGB WS2812B. Le même code Flutter sert à Android, iOS et à la démonstration Web.
 
 ## Fonctionnalités
 
@@ -14,6 +14,14 @@ Application de commande d'un panneau LED 32 × 8 piloté par un ESP32 en Bluetoo
 - État de connexion annoncé aux lecteurs d'écran, noms des couleurs prononçables et commandes tactiles principales d'au moins 48 pixels logiques.
 
 L'écran physique n'a que 8 lignes. Les caractères non latins complexes sont convertis en pixels sur le téléphone ; leur lisibilité varie selon le glyphe et la matrice.
+
+## Démonstration Web pour la classe
+
+Ouvrir [Luma Web](https://enzomarion.github.io/luma_flutter/) dans un navigateur récent. Le site ouvre automatiquement un panneau RGB simulé : messages, favoris, icônes, dessin, réglages et activités utilisent les mêmes écrans Flutter que l'application mobile. Le site accepte uniquement l'alphabet latin. Aucune connexion au panneau physique n'est effectuée.
+
+La météo est demandée au service Open-Meteo. Le compte-tours et le visualiseur audio sont animés localement pour la présentation. La transcription utilise la reconnaissance vocale du navigateur lorsqu'elle est disponible et que l'utilisateur autorise le microphone ; le site doit être ouvert en HTTPS. Les messages programmés et les autres commandes sont simulés sur le site. Les favoris restent dans le stockage local du navigateur.
+
+Pour tester en local : `flutter run -d chrome`. À chaque mise à jour de `master`, le workflow `.github/workflows/publish-web.yml` vérifie les tests et publie le site sur GitHub Pages.
 
 ## Lancer sur Android
 

@@ -14,6 +14,7 @@ dependencies:
   reactive_ble_mobile: 5.4.2
   reactive_ble_platform_interface: 5.4.2
   speech_to_text: 7.5.0
+  http: ^1.6.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

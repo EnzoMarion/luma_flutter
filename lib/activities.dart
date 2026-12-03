@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+import 'package:http/http.dart' as http;
 
 import 'controller.dart';
 import 'protocol.dart';
@@ -45,6 +48,8 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   int maximumRpm = 6000;
   bool sending = false;
   bool audioActive = false;
+  Timer? webAudioLoop;
+  int demoFrame = 0;
   final SpeechToText speech = SpeechToText();
   bool speechActive = false;
   bool speechSending = false;
@@ -142,16 +147,13 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   Future<void> _weather() async {
     if (sending) return;
     setState(() => weatherState = 'Recherche…');
-    HttpClient? client;
     try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
       final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
         'latitude': '45.1885', 'longitude': '5.7245', 'current': 'temperature_2m,weather_code',
       });
-      final request = await client.getUrl(uri).timeout(const Duration(seconds: 8));
-      final response = await request.close().timeout(const Duration(seconds: 8));
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
       if (response.statusCode != 200) throw HttpException('Service météo indisponible (${response.statusCode}).');
-      final data = jsonDecode(await response.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
       final current = data['current'] as Map<String, dynamic>;
       final temp = (current['temperature_2m'] as num).round();
       final code = (current['weather_code'] as num).toInt();
@@ -169,7 +171,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       setState(() => weatherState = ok ? text : 'Envoi au panneau impossible.');
     } catch (e) {
       if (mounted) setState(() => weatherState = 'Météo indisponible : $e');
-    } finally { client?.close(force: true); }
+    }
   }
 
   Future<String> _readPrompt(StreamIterator<List<int>> input) async {
@@ -183,6 +185,9 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   }
 
   Future<void> _startObd() async {
+    if (kIsWeb && widget.controller.demo) {
+      await _startDemoObd(); return;
+    }
     final address = hostInput.text.trim();
     if (address.isEmpty || address.length > 253 || !RegExp(r'^[a-zA-Z0-9.-]+$').hasMatch(address)) {
       _message('Entre l’adresse IP ou le nom du Mac affiché par le simulateur.'); return;
@@ -207,6 +212,24 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       await _stopObd(sendOff: false);
       if (mounted) setState(() => obdState = 'Connexion impossible : $e');
     }
+  }
+
+  Future<void> _startDemoObd() async {
+    await _stopAudio();
+    await _stopSpeech();
+    final ok = await widget.controller.sendPackets([widget.controller.settingsPacket, [0x61, 1]]);
+    if (!ok) { _message(widget.controller.error ?? 'Simulation indisponible.'); return; }
+    if (!mounted) return;
+    setState(() { obdActive = true; obdState = 'Simulation'; });
+    obdLoop = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!mounted || !obdActive) return;
+      demoFrame++;
+      final value = (maximumRpm * (0.25 + 0.65 *
+          (0.5 + 0.5 * math.sin(demoFrame / 7)))).round();
+      setState(() => rpm = value);
+      unawaited(widget.controller.sendLive([0x60, value & 255,
+          (value >> 8) & 255, maximumRpm & 255, (maximumRpm >> 8) & 255]));
+    });
   }
 
   Future<void> _pollObd() async {
@@ -242,6 +265,25 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   Future<void> _startAudio() async {
     await _stopObd();
     await _stopSpeech();
+    if (kIsWeb && widget.controller.demo) {
+      final ok = await widget.controller.sendPackets([widget.controller.settingsPacket, [0x51, 1]]);
+      if (!ok) { _message(widget.controller.error ?? 'Simulation indisponible.'); return; }
+      if (!mounted) return;
+      setState(() { audioActive = true; audioState = 'Visualisation simulée'; });
+      webAudioLoop = Timer.periodic(const Duration(milliseconds: 120), (_) {
+        if (!mounted || !audioActive) return;
+        demoFrame++;
+        final levels = List<int>.generate(32, (i) =>
+            (4 + 4 * math.sin(demoFrame / 3 + i / 3)).round().clamp(0, 8));
+        setState(() => audioLevels = levels);
+        final packet = <int>[0x50];
+        for (var i = 0; i < 32; i += 2) {
+          packet.add((levels[i] << 4) | levels[i + 1]);
+        }
+        unawaited(widget.controller.sendLive(packet));
+      });
+      return;
+    }
     final permission = await Permission.microphone.request();
     if (!permission.isGranted) { _message('Autorise le microphone dans les réglages Android pour utiliser le visualiseur.'); return; }
     final ok = await widget.controller.sendPackets([widget.controller.settingsPacket, [0x51, 1]]);
@@ -261,7 +303,10 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   Future<void> _stopAudio() async {
     if (!audioActive) return;
     audioActive = false;
-    try { await _audio.invokeMethod<void>('stop'); } catch (_) {}
+    webAudioLoop?.cancel(); webAudioLoop = null;
+    if (!kIsWeb) {
+      try { await _audio.invokeMethod<void>('stop'); } catch (_) {}
+    }
     if (widget.controller.connected) {
       await widget.controller.sendPackets([[0x51, 0]]);
     }
@@ -306,9 +351,9 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       );
       if (!mounted) return;
       if (!available) { setState(() => speechState = 'Reconnaissance vocale indisponible sur ce téléphone.'); return; }
-      final locales = await speech.locales();
+      final locales = kIsWeb ? const [] : await speech.locales();
       if (!mounted) return;
-      if (!locales.any((locale) => locale.localeId.toLowerCase().replaceAll('-', '_').startsWith('fr'))) {
+      if (!kIsWeb && !locales.any((locale) => locale.localeId.toLowerCase().replaceAll('-', '_').startsWith('fr'))) {
         setState(() => speechState = 'Reconnaissance française indisponible sur ce téléphone.'); return;
       }
       setState(() { speechActive = true; speechState = 'À l’écoute · français'; });
@@ -345,7 +390,8 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
           }
         },
         listenOptions: SpeechListenOptions(
-          localeId: 'fr_FR', onDevice: speechOnDevice, partialResults: true,
+          localeId: kIsWeb ? 'fr-FR' : 'fr_FR',
+          onDevice: !kIsWeb && speechOnDevice, partialResults: true,
           listenMode: ListenMode.dictation,
           listenFor: const Duration(seconds: 50),
           pauseFor: const Duration(seconds: 3),
@@ -499,7 +545,8 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Activités')),
     body: ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('Les activités avancées nécessitent le firmware ESP32-C3 récent de ton collègue.'),
+      Text(kIsWeb ? 'Explore les mêmes activités en mode démonstration, sans panneau physique.'
+          : 'Les activités avancées nécessitent le firmware ESP32-C3 récent de ton collègue.'),
       section('Horloge', [
         const Text('Heure, date et jour alternent sur le panneau.'),
         FilledButton(onPressed: sending ? null : () => send([clockPacket(DateTime.now()), modePacket(1)], label: 'Horloge'), child: const Text('Afficher l’horloge')),
@@ -531,21 +578,28 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
         FilledButton(onPressed: sending ? null : () => send([modePacket(animation)], label: 'Animation'), child: const Text('Afficher l’animation')),
       ]),
       section('Compte-tours OBD simulé', [
-        const Text('Le simulateur doit tourner sur le Mac de ton collègue, sur le même Wi-Fi (port 35000). Il ne lit pas une vraie voiture.'),
-        TextField(controller: hostInput, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse IP du Mac')),
+        Text(kIsWeb ? 'Simulation locale pour la démonstration ; aucune voiture ni Mac requis.'
+            : 'Le simulateur doit tourner sur le Mac de ton collègue, sur le même Wi-Fi (port 35000). Il ne lit pas une vraie voiture.'),
+        if (!kIsWeb) TextField(controller: hostInput, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Adresse IP du Mac')),
         Row(children: [const Text('Maximum'), Expanded(child: Slider(value: maximumRpm.toDouble(), min: 1000, max: 12000, divisions: 22, label: '$maximumRpm tr/min', onChanged: (v) => setState(() => maximumRpm = (v / 500).round() * 500))) ]),
         Text('$rpm tr/min · $obdState'),
         rpmMeter(),
-        FilledButton(onPressed: obdActive ? () => _stopObd() : _startObd, child: Text(obdActive ? 'Arrêter le simulateur' : 'Connecter le simulateur')),
+        FilledButton(onPressed: obdActive ? () => _stopObd() : _startObd,
+            child: Text(obdActive ? 'Arrêter le simulateur'
+                : kIsWeb ? 'Lancer la simulation' : 'Connecter le simulateur')),
       ]),
       section('Visualiseur audio', [
-        const Text('Le son est analysé localement par le microphone du téléphone. Seules les barres sont envoyées.'),
+        Text(kIsWeb ? 'Barres animées simulées pour la présentation, sans accès au microphone.'
+            : 'Le son est analysé localement par le microphone du téléphone. Seules les barres sont envoyées.'),
         audioMeter(),
         Text(audioState),
-        FilledButton(onPressed: audioActive ? _stopAudio : _startAudio, child: Text(audioActive ? 'Arrêter le visualiseur' : 'Activer le microphone')),
+        FilledButton(onPressed: audioActive ? _stopAudio : _startAudio,
+            child: Text(audioActive ? 'Arrêter le visualiseur'
+                : kIsWeb ? 'Lancer la visualisation' : 'Activer le microphone')),
       ]),
       section('Transcription en direct', [
-        const Text('Parle en français : les mots reconnus défilent sur le panneau. La reconnaissance locale est privilégiée ; le service vocal du téléphone peut utiliser Internet si elle échoue.'),
+        Text(kIsWeb ? 'Parle en français : le navigateur transcrit les mots. Autorise le microphone si demandé.'
+            : 'Parle en français : les mots reconnus défilent sur le panneau. La reconnaissance locale est privilégiée ; le service vocal du téléphone peut utiliser Internet si elle échoue.'),
         Text(speechState),
         if (transcript.isNotEmpty) Text(transcript),
         FilledButton(onPressed: speechActive ? _stopSpeech : _startSpeech,

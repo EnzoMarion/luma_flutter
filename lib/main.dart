@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -119,10 +120,22 @@ class _LumaHomeState extends State<LumaHome> {
   @override
   void initState() {
     super.initState();
-    c.loadFavorites().then((_) {
+    final loaded = c.loadFavorites();
+    loaded.then((_) {
       if (mounted && input.text == 'MERCI') input.text = c.message;
     });
+    if (kIsWeb) loaded.then((_) => _startWebDemo());
     _loadDrawingFavorites(restoreColor: true);
+  }
+
+  Future<void> _startWebDemo() async {
+    if (!mounted) return;
+    c.updateSettings(c.settings.copyWith(alphabet: PanelAlphabet.latin));
+    await c.search(demonstration: true);
+    if (!mounted) return;
+    await c.connect(const PanelDevice('demo', 'Luma RGB · Démonstration', -45,
+        hardware: PanelHardware.ws2812b));
+    if (mounted) setState(() => colorPanel = true);
   }
 
   Future<void> _loadDrawingFavorites({bool restoreColor = false}) async {
@@ -471,11 +484,11 @@ class _LumaHomeState extends State<LumaHome> {
                             onPressed: c.busy || _sendingAction
                                 ? null
                                 : c.page == 2
-                                    ? _changePanel
+                                    ? (kIsWeb ? _startWebDemo : _changePanel)
                                     : _confirmClear,
                             child: Text(
                               c.page == 2
-                                  ? 'Changer de panneau'
+                                  ? (kIsWeb ? 'Réinitialiser la démo' : 'Changer de panneau')
                                   : 'Effacer le panneau',
                               style:
                                   const TextStyle(color: muted, fontSize: 11),
@@ -535,6 +548,11 @@ class _LumaHomeState extends State<LumaHome> {
   }
 
   List<Widget> _connectionScreen() {
+    if (kIsWeb) return [
+      _title('Démonstration Luma', 'Préparation du panneau simulé…'),
+      _preview(connection: true),
+      const Center(child: CircularProgressIndicator()),
+    ];
     final connecting = c.state == LinkState.connecting;
     final scanning = c.state == LinkState.scanning;
     if (connecting) {
@@ -911,7 +929,8 @@ class _LumaHomeState extends State<LumaHome> {
               ? 'Retirer des favoris'
               : 'Ajouter aux favoris',
           onPressed:
-              alphabetForMessage(c.message) != null ? c.toggleFavorite : null,
+              validateMessage(c.message, c.messageAlphabet) == null
+                  ? c.toggleFavorite : null,
           icon: Icon(c.favorites.contains(normalizeMessage(c.message))
               ? Icons.favorite
               : Icons.favorite_border),
@@ -1084,13 +1103,12 @@ class _LumaHomeState extends State<LumaHome> {
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w700)),
                 Text(
-                    colorPanel
-                        ? '32 × 8 pixels · connecté en Bluetooth'
+                    kIsWeb ? '32 × 8 pixels · panneau RGB simulé'
                         : '32 × 8 pixels · connecté en Bluetooth',
                     style: const TextStyle(color: muted, fontSize: 10)),
               ])),
-          const Text('Connecté',
-              style: TextStyle(
+          Text(kIsWeb ? 'Démo' : 'Connecté',
+              style: const TextStyle(
                   color: lime, fontSize: 10, fontWeight: FontWeight.w700)),
         ])),
         const SizedBox(height: 18),
@@ -1120,7 +1138,12 @@ class _LumaHomeState extends State<LumaHome> {
           Text('Forte', style: TextStyle(color: muted, fontSize: 9)),
         ]),
         const SizedBox(height: 14),
-        InputDecorator(
+        if (kIsWeb)
+          const InputDecorator(
+            decoration: InputDecoration(labelText: 'Alphabet du message'),
+            child: Text('Latin'),
+          )
+        else InputDecorator(
           decoration: const InputDecoration(
             labelText: 'Alphabet du message',
             border: OutlineInputBorder(),
@@ -1147,11 +1170,12 @@ class _LumaHomeState extends State<LumaHome> {
             ),
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'Le clavier du téléphone s’ouvre pour saisir le message.',
-            style: TextStyle(color: muted, fontSize: 9),
+            kIsWeb ? 'Utilise ton clavier pour saisir le message.'
+                : 'Le clavier du téléphone s’ouvre pour saisir le message.',
+            style: const TextStyle(color: muted, fontSize: 9),
           ),
         ),
         const SizedBox(height: 14),

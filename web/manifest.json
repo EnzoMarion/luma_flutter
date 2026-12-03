@@ -1,11 +1,11 @@
 {
-    "name": "luma",
-    "short_name": "luma",
+    "name": "Luma · Démonstration",
+    "short_name": "Luma",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0D1612",
+    "theme_color": "#0D1612",
+    "description": "Teste Luma et son panneau LED RGB simulé dans ton navigateur.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

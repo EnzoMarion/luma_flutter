@@ -31,7 +31,7 @@ class LumaController extends ChangeNotifier {
   final Map<String, PanelDevice> devices = {};
   PanelSettings settings = const PanelSettings();
   PanelAlphabet alphabetForText(String text) =>
-      validateMessage(text, settings.alphabet) == null
+      kIsWeb ? PanelAlphabet.latin : validateMessage(text, settings.alphabet) == null
           ? settings.alphabet
           : alphabetForMessage(text) ?? settings.alphabet;
   PanelAlphabet get messageAlphabet => alphabetForText(message);
@@ -69,17 +69,21 @@ class LumaController extends ChangeNotifier {
               7 => PanelAlphabet.korean,
               _ => PanelAlphabet.latin,
             };
-      settings = settings.copyWith(alphabet: alphabet);
+      settings = settings.copyWith(alphabet: kIsWeb ? PanelAlphabet.latin : alphabet);
       final saved = prefs.getStringList('favorites');
       if (saved != null)
         favorites = saved
-            .where((s) => alphabetForMessage(s) != null)
+            .where((s) => kIsWeb
+                ? validateMessage(s, PanelAlphabet.latin) == null
+                : alphabetForMessage(s) != null)
             .map(normalizeMessage)
             .toSet()
             .take(20)
             .toList();
       final savedMessage = prefs.getString('luma.message');
-      if (savedMessage != null && alphabetForMessage(savedMessage) != null) {
+      if (savedMessage != null &&
+          (kIsWeb ? validateMessage(savedMessage, PanelAlphabet.latin) == null
+              : alphabetForMessage(savedMessage) != null)) {
         message = savedMessage;
       }
       final brightness = prefs.getInt('luma.brightness') ?? settings.brightness;
@@ -105,7 +109,10 @@ class LumaController extends ChangeNotifier {
   }
 
   Future<void> toggleFavorite() async {
-    final detectedAlphabet = alphabetForMessage(message);
+    final detectedAlphabet = kIsWeb
+        ? (validateMessage(message, PanelAlphabet.latin) == null
+            ? PanelAlphabet.latin : null)
+        : alphabetForMessage(message);
     if (detectedAlphabet == null) {
       error = validateMessage(message, settings.alphabet);
       _emit();
