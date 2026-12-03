@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'ble_transport.dart';
 import 'protocol.dart';
 import 'transport.dart';
+import 'web_ble_transport_stub.dart'
+    if (dart.library.js_interop) 'web_ble_transport.dart';
 
 enum LinkState { idle, scanning, connecting, connected, empty, offline, error }
 
@@ -30,8 +32,9 @@ class LumaController extends ChangeNotifier {
   PanelDevice? selected;
   final Map<String, PanelDevice> devices = {};
   PanelSettings settings = const PanelSettings();
-  PanelAlphabet alphabetForText(String text) =>
-      kIsWeb ? PanelAlphabet.latin : validateMessage(text, settings.alphabet) == null
+  PanelAlphabet alphabetForText(String text) => kIsWeb
+      ? PanelAlphabet.latin
+      : validateMessage(text, settings.alphabet) == null
           ? settings.alphabet
           : alphabetForMessage(text) ?? settings.alphabet;
   PanelAlphabet get messageAlphabet => alphabetForText(message);
@@ -43,9 +46,9 @@ class LumaController extends ChangeNotifier {
   String _displayedPayload = '';
   bool get connected => state == LinkState.connected;
   PanelHardware get hardware => selected?.hardware ?? PanelHardware.max7219;
-  List<int> get settingsPacket =>
-      encodeCommand('S', 1, settings.payload, settings.speedMs,
-          settings.mode, settings.alphabet, hardware).single;
+  List<int> get settingsPacket => encodeCommand('S', 1, settings.payload,
+          settings.speedMs, settings.mode, settings.alphabet, hardware)
+      .single;
   int get reconnectAttempts => _reconnectAttempts;
   void _emit() {
     if (!_disposed) notifyListeners();
@@ -69,7 +72,8 @@ class LumaController extends ChangeNotifier {
               7 => PanelAlphabet.korean,
               _ => PanelAlphabet.latin,
             };
-      settings = settings.copyWith(alphabet: kIsWeb ? PanelAlphabet.latin : alphabet);
+      settings =
+          settings.copyWith(alphabet: kIsWeb ? PanelAlphabet.latin : alphabet);
       final saved = prefs.getStringList('favorites');
       if (saved != null)
         favorites = saved
@@ -82,7 +86,8 @@ class LumaController extends ChangeNotifier {
             .toList();
       final savedMessage = prefs.getString('luma.message');
       if (savedMessage != null &&
-          (kIsWeb ? validateMessage(savedMessage, PanelAlphabet.latin) == null
+          (kIsWeb
+              ? validateMessage(savedMessage, PanelAlphabet.latin) == null
               : alphabetForMessage(savedMessage) != null)) {
         message = savedMessage;
       }
@@ -111,7 +116,8 @@ class LumaController extends ChangeNotifier {
   Future<void> toggleFavorite() async {
     final detectedAlphabet = kIsWeb
         ? (validateMessage(message, PanelAlphabet.latin) == null
-            ? PanelAlphabet.latin : null)
+            ? PanelAlphabet.latin
+            : null)
         : alphabetForMessage(message);
     if (detectedAlphabet == null) {
       error = validateMessage(message, settings.alphabet);
@@ -255,6 +261,47 @@ class LumaController extends ChangeNotifier {
       error = _friendly(e);
       state = automatic ? LinkState.offline : LinkState.error;
       if (automatic) _scheduleReconnect();
+    }
+    _emit();
+  }
+
+  Future<void> connectWebPanel() async {
+    if (!kIsWeb || state == LinkState.connecting) return;
+    final web = WebBleTransport();
+    // Keep requestDevice in the button's user gesture, before any await.
+    final pending = web.requestAndConnect();
+    final generation = ++_operation;
+    error = null;
+    try {
+      final device = await pending;
+      if (_disposed || generation != _operation) {
+        await web.dispose();
+        return;
+      }
+      await _stopScan();
+      await _connection?.cancel();
+      await _transport?.dispose();
+      _transport = web;
+      _connection = web.connection.listen((up) {
+        if (!up && state == LinkState.connected) {
+          state = LinkState.offline;
+          error = 'Connexion perdue. Reconnectez le panneau.';
+          _emit();
+        }
+      });
+      selected = device;
+      demo = false;
+      state = LinkState.connected;
+      try {
+        await web.sendPackets([clockSyncPacket(DateTime.now())]);
+      } catch (e) {
+        error =
+            'Panneau connecté ; synchronisation de l’heure impossible : ${_friendly(e)}';
+      }
+    } catch (e) {
+      await web.dispose();
+      error = _friendly(e);
+      if (!demo) state = LinkState.error;
     }
     _emit();
   }

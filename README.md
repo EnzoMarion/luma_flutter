@@ -17,7 +17,9 @@ L'écran physique n'a que 8 lignes. Les caractères non latins complexes sont co
 
 ## Démonstration Web pour la classe
 
-Ouvrir [Luma Web](https://enzomarion.github.io/luma_flutter/) dans un navigateur récent. Le site ouvre automatiquement un panneau RGB simulé : messages, favoris, icônes, dessin, réglages et activités utilisent les mêmes écrans Flutter que l'application mobile. Le site accepte uniquement l'alphabet latin. Aucune connexion au panneau physique n'est effectuée.
+Ouvrir [Luma Web](https://enzomarion.github.io/luma_flutter/) dans Chrome ou Edge sur un ordinateur équipé du Bluetooth. Le site ouvre d'abord un panneau RGB simulé. Pour utiliser le vrai ESP32, allumer le panneau, ouvrir l'onglet **Panneau**, puis cliquer sur **Connecter un vrai panneau Bluetooth** et sélectionner **Luma ESP32-C3** dans la fenêtre du navigateur. Les messages, favoris, icônes, dessins, réglages et activités utilisent les mêmes écrans et le même protocole que l'application mobile. Le site accepte uniquement l'alphabet latin.
+
+La connexion Web Bluetooth demande une page HTTPS (GitHub Pages l'est), un navigateur compatible et une action explicite de l'utilisateur. Si le panneau n'est pas disponible, la démonstration reste utilisable. La connexion à un vrai ESP32 doit encore être validée sur place avec le matériel.
 
 La météo est demandée au service Open-Meteo. Le compte-tours et le visualiseur audio sont animés localement pour la présentation. La transcription utilise la reconnaissance vocale du navigateur lorsqu'elle est disponible et que l'utilisateur autorise le microphone ; le site doit être ouvert en HTTPS. Les messages programmés et les autres commandes sont simulés sur le site. Les favoris restent dans le stockage local du navigateur.
 

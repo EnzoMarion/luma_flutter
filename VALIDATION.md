@@ -3,7 +3,7 @@
 Mise à jour du 3 décembre 2026.
 
 - La démo Web reprend directement l'application Flutter mobile dans un panneau RGB simulé, avec le latin comme seul alphabet. Le navigateur a été vérifié pour la saisie et l'envoi simulé d'un message, les réglages, le compte-tours animé, le visualiseur, la météo Open-Meteo et le démarrage puis l'arrêt de la reconnaissance vocale.
-- La démo n'envoie rien au vrai ESP32. Le bouton de transcription Web démarre et arrête le service vocal du navigateur ; la capture d'une phrase réelle n'a pas été vérifiée dans ce navigateur de test et dépend de l'autorisation du microphone.
+- Le mode Web propose maintenant une connexion Web Bluetooth à l'ESP32 Luma. Le code reprend les UUID du firmware Arduino et les paquets de la version mobile. La compilation Web passe, mais la connexion et l'affichage sur un vrai panneau restent à valider avec le matériel. En démonstration, aucun paquet n'est envoyé. Le bouton de transcription Web démarre et arrête le service vocal du navigateur ; la capture d'une phrase réelle dépend de l'autorisation du microphone.
 
 - Les tests Flutter couvrent désormais la reconnexion après coupure, sa limite de trois essais, l'annulation après déconnexion volontaire, ainsi que les libellés et dimensions des touches de couleur.
 - Les tests du protocole vérifient les commandes distinctes du MAX7219 et du WS2812B RGB, la couleur, la luminosité et la capacité de défilement du nouveau firmware.

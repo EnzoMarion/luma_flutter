@@ -484,11 +484,19 @@ class _LumaHomeState extends State<LumaHome> {
                             onPressed: c.busy || _sendingAction
                                 ? null
                                 : c.page == 2
-                                    ? (kIsWeb ? _startWebDemo : _changePanel)
+                                    ? (kIsWeb
+                                        ? (c.demo
+                                            ? c.connectWebPanel
+                                            : _startWebDemo)
+                                        : _changePanel)
                                     : _confirmClear,
                             child: Text(
                               c.page == 2
-                                  ? (kIsWeb ? 'Réinitialiser la démo' : 'Changer de panneau')
+                                  ? (kIsWeb
+                                      ? (c.demo
+                                          ? 'Connecter un vrai panneau Bluetooth'
+                                          : 'Passer en démonstration')
+                                      : 'Changer de panneau')
                                   : 'Effacer le panneau',
                               style:
                                   const TextStyle(color: muted, fontSize: 11),
@@ -548,11 +556,22 @@ class _LumaHomeState extends State<LumaHome> {
   }
 
   List<Widget> _connectionScreen() {
-    if (kIsWeb) return [
-      _title('Démonstration Luma', 'Préparation du panneau simulé…'),
-      _preview(connection: true),
-      const Center(child: CircularProgressIndicator()),
-    ];
+    if (kIsWeb)
+      return [
+        _title('Connexion Bluetooth',
+            'Allumez le panneau Luma puis choisissez-le.'),
+        _preview(connection: true),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: c.connectWebPanel,
+          icon: const Icon(Icons.bluetooth),
+          label: const Text('Choisir un panneau Luma'),
+        ),
+        TextButton(
+          onPressed: _startWebDemo,
+          child: const Text('Essayer la démonstration'),
+        ),
+      ];
     final connecting = c.state == LinkState.connecting;
     final scanning = c.state == LinkState.scanning;
     if (connecting) {
@@ -639,7 +658,8 @@ class _LumaHomeState extends State<LumaHome> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.bluetooth, color: lime),
             title: Text(d.name),
-            subtitle: Text('${d.rssi} dBm · ${d.hardware == PanelHardware.ws2812b ? 'RGB' : 'MAX7219'} · Toucher pour connecter',
+            subtitle: Text(
+                '${d.rssi} dBm · ${d.hardware == PanelHardware.ws2812b ? 'RGB' : 'MAX7219'} · Toucher pour connecter',
                 style: const TextStyle(color: muted, fontSize: 11)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _connectDevice(d),
@@ -714,8 +734,8 @@ class _LumaHomeState extends State<LumaHome> {
   Future<void> _connectDevice(PanelDevice device) async {
     await c.connect(device);
     if (mounted && c.connected) {
-      setState(() => colorPanel =
-          c.selected?.hardware == PanelHardware.ws2812b);
+      setState(
+          () => colorPanel = c.selected?.hardware == PanelHardware.ws2812b);
     }
   }
 
@@ -928,9 +948,9 @@ class _LumaHomeState extends State<LumaHome> {
           tooltip: c.favorites.contains(normalizeMessage(c.message))
               ? 'Retirer des favoris'
               : 'Ajouter aux favoris',
-          onPressed:
-              validateMessage(c.message, c.messageAlphabet) == null
-                  ? c.toggleFavorite : null,
+          onPressed: validateMessage(c.message, c.messageAlphabet) == null
+              ? c.toggleFavorite
+              : null,
           icon: Icon(c.favorites.contains(normalizeMessage(c.message))
               ? Icons.favorite
               : Icons.favorite_border),
@@ -1103,11 +1123,12 @@ class _LumaHomeState extends State<LumaHome> {
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w700)),
                 Text(
-                    kIsWeb ? '32 × 8 pixels · panneau RGB simulé'
+                    kIsWeb && c.demo
+                        ? '32 × 8 pixels · panneau RGB simulé'
                         : '32 × 8 pixels · connecté en Bluetooth',
                     style: const TextStyle(color: muted, fontSize: 10)),
               ])),
-          Text(kIsWeb ? 'Démo' : 'Connecté',
+          Text(c.demo ? 'Démo' : 'Connecté',
               style: const TextStyle(
                   color: lime, fontSize: 10, fontWeight: FontWeight.w700)),
         ])),
@@ -1116,12 +1137,14 @@ class _LumaHomeState extends State<LumaHome> {
           const Text('Luminosité',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           const Spacer(),
-          Text('${colorPanel ? c.settings.rgbBrightness : (c.settings.brightness * 100 / 15).round()} %',
+          Text(
+              '${colorPanel ? c.settings.rgbBrightness : (c.settings.brightness * 100 / 15).round()} %',
               style: const TextStyle(
                   color: lime, fontWeight: FontWeight.w700, fontSize: 11)),
         ]),
         Slider(
-          value: (colorPanel ? c.settings.rgbBrightness : c.settings.brightness).toDouble(),
+          value: (colorPanel ? c.settings.rgbBrightness : c.settings.brightness)
+              .toDouble(),
           semanticFormatterCallback: (value) =>
               'Luminosité ${colorPanel ? value.round() : (value * 100 / 15).round()} pour cent',
           min: 0,
@@ -1130,7 +1153,9 @@ class _LumaHomeState extends State<LumaHome> {
           onChanged: c.busy
               ? null
               : (v) => c.updateSettings(colorPanel
-                  ? c.settings.copyWith(rgbBrightness: v.round(), brightness: (v * 15 / 100).round())
+                  ? c.settings.copyWith(
+                      rgbBrightness: v.round(),
+                      brightness: (v * 15 / 100).round())
                   : c.settings.copyWith(brightness: v.round())),
         ),
         const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -1143,37 +1168,40 @@ class _LumaHomeState extends State<LumaHome> {
             decoration: InputDecoration(labelText: 'Alphabet du message'),
             child: Text('Latin'),
           )
-        else InputDecorator(
-          decoration: const InputDecoration(
-            labelText: 'Alphabet du message',
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<PanelAlphabet>(
-              value: c.settings.alphabet,
-              isExpanded: true,
-              items: [
-                for (final alphabet in PanelAlphabet.values)
-                  DropdownMenuItem(
-                    value: alphabet,
-                    child: Text(alphabet.label),
-                  ),
-              ],
-              onChanged: c.busy
-                  ? null
-                  : (value) {
-                      if (value != null) {
-                        c.updateSettings(c.settings.copyWith(alphabet: value));
-                      }
-                    },
+        else
+          InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Alphabet du message',
+              border: OutlineInputBorder(),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<PanelAlphabet>(
+                value: c.settings.alphabet,
+                isExpanded: true,
+                items: [
+                  for (final alphabet in PanelAlphabet.values)
+                    DropdownMenuItem(
+                      value: alphabet,
+                      child: Text(alphabet.label),
+                    ),
+                ],
+                onChanged: c.busy
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          c.updateSettings(
+                              c.settings.copyWith(alphabet: value));
+                        }
+                      },
+              ),
             ),
           ),
-        ),
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            kIsWeb ? 'Utilise ton clavier pour saisir le message.'
+            kIsWeb
+                ? 'Utilise ton clavier pour saisir le message.'
                 : 'Le clavier du téléphone s’ouvre pour saisir le message.',
             style: const TextStyle(color: muted, fontSize: 9),
           ),
