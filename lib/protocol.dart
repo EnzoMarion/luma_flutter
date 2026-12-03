@@ -1,6 +1,6 @@
-const legacyServiceUuid = '7A2F0007-CB86-4B6D-8F78-38D24B9E1940';
-const rgbServiceUuid = '7A2F0008-CB86-4B6D-8F78-38D24B9E1940';
-const writeUuid = '7A2F0002-CB86-4B6D-8F78-38D24B9E1940';
+const legacyServiceUuid = '7a2f0007-cb86-4b6d-8f78-38d24b9e1940';
+const rgbServiceUuid = '7a2f0008-cb86-4b6d-8f78-38d24b9e1940';
+const writeUuid = '7a2f0002-cb86-4b6d-8f78-38d24b9e1940';
 
 enum PanelHardware { max7219, ws2812b }
 

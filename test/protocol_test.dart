@@ -5,8 +5,8 @@ import 'package:luma/activities.dart';
 
 void main() {
   test('nouveau panneau RGB et ancien panneau rouge ont des paquets distincts', () {
-    expect(rgbServiceUuid, '7A2F0008-CB86-4B6D-8F78-38D24B9E1940');
-    expect(legacyServiceUuid, '7A2F0007-CB86-4B6D-8F78-38D24B9E1940');
+    expect(rgbServiceUuid, '7a2f0008-cb86-4b6d-8f78-38d24b9e1940');
+    expect(legacyServiceUuid, '7a2f0007-cb86-4b6d-8f78-38d24b9e1940');
     expect(encodeCommand('S', 1, '6:50:0:0:1:3', 50, ScrollMode.auto,
         PanelAlphabet.latin, PanelHardware.ws2812b), [[0x0a, 40, 255, 53, 79]]);
     expect(encodeCommand('S', 1, '6:50:0:0:1:3'), [[0x0a, 6]]);
