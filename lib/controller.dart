@@ -272,6 +272,8 @@ class LumaController extends ChangeNotifier {
     final pending = web.requestAndConnect();
     final generation = ++_operation;
     error = null;
+    state = LinkState.connecting;
+    _emit();
     try {
       final device = await pending;
       if (_disposed || generation != _operation) {
@@ -300,8 +302,9 @@ class LumaController extends ChangeNotifier {
       }
     } catch (e) {
       await web.dispose();
+      if (_disposed || generation != _operation) return;
       error = _friendly(e);
-      if (!demo) state = LinkState.error;
+      state = LinkState.error;
     }
     _emit();
   }

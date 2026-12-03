@@ -124,18 +124,7 @@ class _LumaHomeState extends State<LumaHome> {
     loaded.then((_) {
       if (mounted && input.text == 'MERCI') input.text = c.message;
     });
-    if (kIsWeb) loaded.then((_) => _startWebDemo());
     _loadDrawingFavorites(restoreColor: true);
-  }
-
-  Future<void> _startWebDemo() async {
-    if (!mounted) return;
-    c.updateSettings(c.settings.copyWith(alphabet: PanelAlphabet.latin));
-    await c.search(demonstration: true);
-    if (!mounted) return;
-    await c.connect(const PanelDevice('demo', 'Luma RGB · Démonstration', -45,
-        hardware: PanelHardware.ws2812b));
-    if (mounted) setState(() => colorPanel = true);
   }
 
   Future<void> _loadDrawingFavorites({bool restoreColor = false}) async {
@@ -484,18 +473,12 @@ class _LumaHomeState extends State<LumaHome> {
                             onPressed: c.busy || _sendingAction
                                 ? null
                                 : c.page == 2
-                                    ? (kIsWeb
-                                        ? (c.demo
-                                            ? c.connectWebPanel
-                                            : _startWebDemo)
-                                        : _changePanel)
+                                    ? (kIsWeb ? c.disconnect : _changePanel)
                                     : _confirmClear,
                             child: Text(
                               c.page == 2
                                   ? (kIsWeb
-                                      ? (c.demo
-                                          ? 'Connecter un vrai panneau Bluetooth'
-                                          : 'Passer en démonstration')
+                                      ? 'Déconnecter le panneau'
                                       : 'Changer de panneau')
                                   : 'Effacer le panneau',
                               style:
@@ -559,17 +542,23 @@ class _LumaHomeState extends State<LumaHome> {
     if (kIsWeb)
       return [
         _title('Connexion Bluetooth',
-            'Allumez le panneau Luma puis choisissez-le.'),
-        _preview(connection: true),
+            'Allumez le panneau Luma puis choisissez-le dans la liste Bluetooth.'),
+        const SizedBox(height: 16),
+        const Text(
+            'Chrome ou Edge requis. Activez le Bluetooth et la localisation du téléphone.',
+            style: TextStyle(color: muted, fontSize: 12, height: 1.4)),
         const SizedBox(height: 18),
         FilledButton.icon(
-          onPressed: c.connectWebPanel,
-          icon: const Icon(Icons.bluetooth),
-          label: const Text('Choisir un panneau Luma'),
-        ),
-        TextButton(
-          onPressed: _startWebDemo,
-          child: const Text('Essayer la démonstration'),
+          onPressed: c.state == LinkState.connecting ? null : c.connectWebPanel,
+          icon: c.state == LinkState.connecting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.bluetooth),
+          label: Text(c.state == LinkState.connecting
+              ? 'Sélection du panneau…'
+              : 'Connecter le panneau Bluetooth'),
         ),
       ];
     final connecting = c.state == LinkState.connecting;

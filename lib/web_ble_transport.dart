@@ -34,6 +34,9 @@ class WebBleTransport implements PanelTransport {
         _request(legacyServiceUuid.toJS, rgbServiceUuid.toJS, writeUuid.toJS);
     final info =
         jsonDecode((await pending.toDart).toDart) as Map<String, dynamic>;
+    if (info['error'] case final String message) {
+      throw StateError(message);
+    }
     hardware = info['hardware'] == 'rgb'
         ? PanelHardware.ws2812b
         : PanelHardware.max7219;

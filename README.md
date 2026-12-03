@@ -15,13 +15,13 @@ Application de commande d'un panneau LED 32 × 8 piloté par un ESP32 en Bluetoo
 
 L'écran physique n'a que 8 lignes. Les caractères non latins complexes sont convertis en pixels sur le téléphone ; leur lisibilité varie selon le glyphe et la matrice.
 
-## Démonstration Web pour la classe
+## Application Web pour la classe
 
-Ouvrir [Luma Web](https://enzomarion.github.io/luma_flutter/) dans Chrome ou Edge sur un ordinateur équipé du Bluetooth. Le site ouvre d'abord un panneau RGB simulé. Pour utiliser le vrai ESP32, allumer le panneau, ouvrir l'onglet **Panneau**, puis cliquer sur **Connecter un vrai panneau Bluetooth** et sélectionner **Luma ESP32-C3** dans la fenêtre du navigateur. Les messages, favoris, icônes, dessins, réglages et activités utilisent les mêmes écrans et le même protocole que l'application mobile. Le site accepte uniquement l'alphabet latin.
+Ouvrir [Luma Web](https://enzomarion.github.io/luma_flutter/) dans Chrome sur Android ou dans Chrome/Edge sur ordinateur, avec le Bluetooth activé. Allumer l'ESP32, cliquer sur **Connecter le panneau Bluetooth**, puis sélectionner **Luma ESP32-C3** dans la fenêtre du navigateur. Les messages, favoris, icônes, dessins, réglages et activités utilisent les mêmes écrans et le même protocole que l'application mobile. Le site accepte uniquement l'alphabet latin. L'interface de commande s'ouvre après une connexion réelle au panneau.
 
-La connexion Web Bluetooth demande une page HTTPS (GitHub Pages l'est), un navigateur compatible et une action explicite de l'utilisateur. Si le panneau n'est pas disponible, la démonstration reste utilisable. La connexion à un vrai ESP32 doit encore être validée sur place avec le matériel.
+La connexion Web Bluetooth demande une page HTTPS (GitHub Pages l'est), un navigateur compatible et une action explicite de l'utilisateur. Sur Android, activez aussi la localisation et accordez à Chrome l'autorisation **Appareils à proximité** si demandée. La connexion à un vrai ESP32 doit encore être validée sur place avec le matériel. Safari sur iPhone ne fournit pas Web Bluetooth : l'application Flutter iOS native reste nécessaire sur iPhone.
 
-La météo est demandée au service Open-Meteo. Le compte-tours et le visualiseur audio sont animés localement pour la présentation. La transcription utilise la reconnaissance vocale du navigateur lorsqu'elle est disponible et que l'utilisateur autorise le microphone ; le site doit être ouvert en HTTPS. Les messages programmés et les autres commandes sont simulés sur le site. Les favoris restent dans le stockage local du navigateur.
+La météo est demandée au service Open-Meteo. Le compte-tours et le visualiseur audio sont animés localement avant transmission au panneau. La transcription utilise la reconnaissance vocale du navigateur lorsqu'elle est disponible et que l'utilisateur autorise le microphone ; le site doit être ouvert en HTTPS. Les favoris restent dans le stockage local du navigateur.
 
 Pour tester en local : `flutter run -d chrome`. À chaque mise à jour de `master`, le workflow `.github/workflows/publish-web.yml` vérifie les tests et publie le site sur GitHub Pages.
 

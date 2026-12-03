@@ -7,14 +7,27 @@ window.lumaBle = (() => {
     supported: () => !!navigator.bluetooth && window.isSecureContext,
     onDisconnected: (callback) => { disconnected = callback; },
     request: async (legacy, rgb, write) => {
-      if (!navigator.bluetooth || !window.isSecureContext) {
-        throw new Error('Bluetooth Web nécessite Chrome ou Edge sur une page HTTPS.');
+      // The chooser must be opened before the first await to keep user activation.
+      let choice;
+      try {
+        if (!navigator.bluetooth || !window.isSecureContext) {
+          return JSON.stringify({error: 'Bluetooth Web indisponible. Ouvrez le site HTTPS dans Chrome sur Android ou Chrome/Edge sur ordinateur.'});
+        }
+        choice = navigator.bluetooth.requestDevice({
+          filters: [{namePrefix: 'Luma'}],
+          optionalServices: [legacy, rgb],
+        });
+      } catch (error) {
+        return JSON.stringify({error: error.message || String(error)});
       }
-      // This call is intentionally before the first await.
-      const chosen = await navigator.bluetooth.requestDevice({
-        filters: [{namePrefix: 'Luma'}],
-        optionalServices: [legacy, rgb],
-      });
+      let chosen;
+      try {
+        chosen = await choice;
+      } catch (error) {
+        return JSON.stringify({error: error.name === 'NotFoundError'
+          ? 'Aucun panneau sélectionné. Vérifiez le Bluetooth, la localisation et que l’ESP32 est allumé.'
+          : error.message || String(error)});
+      }
       device = chosen;
       device.addEventListener('gattserverdisconnected', () => {
         characteristic = null;
@@ -35,7 +48,7 @@ window.lumaBle = (() => {
       } catch (error) {
         if (chosen.gatt.connected) chosen.gatt.disconnect();
         characteristic = null;
-        throw error;
+        return JSON.stringify({error: `Connexion au panneau impossible : ${error.message || String(error)}`});
       }
     },
     write: async (bytes, live) => {
