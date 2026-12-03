@@ -46,7 +46,8 @@ extension PanelAlphabetLabel on PanelAlphabet {
 }
 
 class PanelSettings {
-  final int brightness; // 0 à 15 ; converti en 0 à 100 pour le panneau RGB.
+  final int brightness; // 0 à 15 pour le panneau MAX7219 et l'aperçu.
+  final int rgbBrightness; // 0 à 100 pour le panneau RGB.
   final int colorIndex;
   final int speedMs;
   final ScrollMode mode;
@@ -55,6 +56,7 @@ class PanelSettings {
   final PanelAlphabet alphabet;
   const PanelSettings({
     this.brightness = 6,
+    this.rgbBrightness = 40,
     this.colorIndex = 0,
     this.speedMs = 50,
     this.mode = ScrollMode.auto,
@@ -64,6 +66,7 @@ class PanelSettings {
   });
   PanelSettings copyWith({
     int? brightness,
+    int? rgbBrightness,
     int? colorIndex,
     int? speedMs,
     ScrollMode? mode,
@@ -73,6 +76,7 @@ class PanelSettings {
   }) =>
       PanelSettings(
         brightness: brightness ?? this.brightness,
+        rgbBrightness: rgbBrightness ?? this.rgbBrightness,
         colorIndex: colorIndex ?? this.colorIndex,
         speedMs: speedMs ?? this.speedMs,
         mode: mode ?? this.mode,
@@ -81,7 +85,7 @@ class PanelSettings {
         alphabet: alphabet ?? this.alphabet,
       );
   String get payload =>
-      '$brightness:$speedMs:${mode.index}:${right ? 1 : 0}:${power ? 1 : 0}:$colorIndex';
+      '$brightness:$speedMs:${mode.index}:${right ? 1 : 0}:${power ? 1 : 0}:$colorIndex:$rgbBrightness';
 }
 
 String normalizeMessage(String text) {
@@ -243,7 +247,13 @@ List<List<int>> encodeCommand(String kind, int id,
         throw ArgumentError('Couleur invalide');
       }
       final rgb = panelRgbColors[colorIndex];
-      return [[0x0A, (brightness * 100 / 15).round(), rgb.$1, rgb.$2, rgb.$3]];
+      final rgbBrightness = parts.length > 6
+          ? int.tryParse(parts[6])
+          : (brightness * 100 / 15).round();
+      if (rgbBrightness == null || rgbBrightness < 0 || rgbBrightness > 100) {
+        throw ArgumentError('Luminosité RGB invalide');
+      }
+      return [[0x0A, rgbBrightness, rgb.$1, rgb.$2, rgb.$3]];
     }
     return [
       [0x0A, brightness],

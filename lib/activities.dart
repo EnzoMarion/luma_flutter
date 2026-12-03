@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import 'controller.dart';
 import 'protocol.dart';
@@ -44,6 +45,14 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   int maximumRpm = 6000;
   bool sending = false;
   bool audioActive = false;
+  final SpeechToText speech = SpeechToText();
+  bool speechActive = false;
+  bool speechSending = false;
+  String speechState = 'Arrêtée';
+  String transcript = '';
+  String speechHistory = '';
+  final List<String> speechQueue = [];
+  Timer? speechRestart;
   List<int> audioLevels = List<int>.filled(32, 0);
   String audioState = 'Arrêté';
   String obdState = 'Arrêté';
@@ -176,6 +185,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       _message('Entre l’adresse IP ou le nom du Mac affiché par le simulateur.'); return;
     }
     await _stopAudio();
+    await _stopSpeech();
     setState(() { obdState = 'Connexion…'; host = address; });
     try {
       final socket = await Socket.connect(address, 35000, timeout: const Duration(seconds: 5));
@@ -228,6 +238,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
 
   Future<void> _startAudio() async {
     await _stopObd();
+    await _stopSpeech();
     final permission = await Permission.microphone.request();
     if (!permission.isGranted) { _message('Autorise le microphone dans les réglages Android pour utiliser le visualiseur.'); return; }
     final ok = await widget.controller.sendPackets([widget.controller.settingsPacket, [0x51, 1]]);
@@ -255,6 +266,132 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       audioState = 'Arrêté';
       audioLevels = List<int>.filled(32, 0);
     });
+  }
+
+  Future<void> _startSpeech() async {
+    if (speechActive) return;
+    if (!widget.controller.connected) {
+      _message('Connecte le panneau puis réessaie.'); return;
+    }
+    await _stopAudio();
+    await _stopObd();
+    if (mounted) setState(() { speechState = 'Autorisation du microphone…'; transcript = ''; speechHistory = ''; });
+    try {
+      final available = await speech.initialize(
+        onStatus: (status) {
+          if (!speechActive || (status != SpeechToText.doneStatus && status != SpeechToText.notListeningStatus)) return;
+          speechRestart?.cancel();
+          speechRestart = Timer(const Duration(milliseconds: 350), _listenSpeech);
+        },
+        onError: (error) {
+          if (!speechActive || !mounted) return;
+          if (error.permanent) {
+            unawaited(_failSpeech('Reconnaissance vocale indisponible : ${error.errorMsg}'));
+          } else {
+            speechRestart?.cancel();
+            speechRestart = Timer(const Duration(seconds: 1), _listenSpeech);
+          }
+        },
+      );
+      if (!mounted) return;
+      if (!available) { setState(() => speechState = 'Reconnaissance vocale indisponible sur ce téléphone.'); return; }
+      final locales = await speech.locales();
+      if (!mounted) return;
+      if (!locales.any((locale) => locale.localeId.toLowerCase().replaceAll('-', '_').startsWith('fr'))) {
+        setState(() => speechState = 'Reconnaissance française indisponible sur ce téléphone.'); return;
+      }
+      setState(() { speechActive = true; speechState = 'À l’écoute · français'; });
+      await _listenSpeech();
+    } catch (e) {
+      if (mounted) setState(() => speechState = 'Reconnaissance vocale indisponible : $e');
+    }
+  }
+
+  Future<void> _listenSpeech() async {
+    if (!speechActive || !mounted || speech.isListening) return;
+    if (!widget.controller.connected) { await _stopSpeech(); return; }
+    try {
+      await speech.listen(
+        onResult: (result) {
+          if (!speechActive || !mounted) return;
+          setState(() {
+            transcript = '$speechHistory ${result.recognizedWords}'.trim();
+            if (transcript.length > 500) transcript = transcript.substring(transcript.length - 500);
+            if (result.finalResult) speechHistory = transcript;
+          });
+          if (result.finalResult && result.recognizedWords.trim().isNotEmpty) {
+            final clean = cleanSpeechText(result.recognizedWords);
+            if (clean.isNotEmpty) {
+              speechQueue.addAll(splitSpeechText(clean));
+              if (speechQueue.join(' ').length > 800) {
+                while (speechQueue.join(' ').length > 800 && speechQueue.length > 1) { speechQueue.removeAt(0); }
+                setState(() => speechState = 'À l’écoute · certains mots ignorés');
+              }
+              unawaited(_drainSpeech());
+            }
+          }
+        },
+        listenOptions: SpeechListenOptions(
+          localeId: 'fr_FR', onDevice: true, partialResults: true,
+          listenMode: ListenMode.dictation,
+          listenFor: const Duration(seconds: 50),
+          pauseFor: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e) {
+      await _failSpeech('Écoute impossible : $e');
+    }
+  }
+
+  Future<void> _drainSpeech() async {
+    if (speechSending) return;
+    speechSending = true;
+    try {
+      while (speechActive && speechQueue.isNotEmpty) {
+        if (!widget.controller.connected) { await _stopSpeech(); break; }
+        var batch = speechQueue.removeAt(0);
+        while (speechQueue.isNotEmpty && batch.length + 1 + speechQueue.first.length <= 55) {
+          batch += ' ${speechQueue.removeAt(0)}';
+        }
+        final packets = [widget.controller.settingsPacket,
+          ...encodeCommand('T', 1, batch, 20, ScrollMode.always,
+              PanelAlphabet.latin, widget.controller.hardware)];
+        final ok = await widget.controller.sendPackets(packets);
+        if (!ok) {
+          await _stopSpeech();
+          if (mounted) setState(() => speechState = widget.controller.error ?? 'Envoi Bluetooth impossible.');
+          break;
+        }
+        await Future<void>.delayed(Duration(milliseconds: (32 + batch.length * 6 + 5) * 20));
+      }
+      if (speechActive && speechQueue.isEmpty && widget.controller.connected) {
+        await widget.controller.sendPackets(encodeCommand('C', 1, '', 20,
+            ScrollMode.always, PanelAlphabet.latin, widget.controller.hardware));
+      }
+    } finally {
+      speechSending = false;
+      if (speechActive && speechQueue.isNotEmpty) unawaited(_drainSpeech());
+    }
+  }
+
+  Future<void> _failSpeech(String message) async {
+    await _stopSpeech();
+    if (mounted) setState(() => speechState = message);
+  }
+
+  Future<void> _stopSpeech() async {
+    final wasActive = speechActive;
+    speechActive = false;
+    speechRestart?.cancel(); speechRestart = null;
+    speechQueue.clear();
+    if (wasActive) {
+      await speech.cancel();
+      if (widget.controller.connected) {
+        await widget.controller.sendPackets(encodeCommand('C', 1, '', 20,
+            ScrollMode.always, PanelAlphabet.latin, widget.controller.hardware));
+      }
+    }
+    if (mounted) setState(() => speechState = 'Arrêtée');
   }
 
   void _message(String text) {
@@ -328,14 +465,14 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) { unawaited(_stopAudio()); unawaited(_stopObd()); }
+    if (state != AppLifecycleState.resumed) { unawaited(_stopAudio()); unawaited(_stopObd()); unawaited(_stopSpeech()); }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _audio.setMethodCallHandler(null);
-    unawaited(_stopAudio()); unawaited(_stopObd());
+    unawaited(_stopAudio()); unawaited(_stopObd()); unawaited(_stopSpeech());
     hostInput.dispose(); for (final item in schedules) { item.text.dispose(); }
     super.dispose();
   }
@@ -389,6 +526,13 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
         Text(audioState),
         FilledButton(onPressed: audioActive ? _stopAudio : _startAudio, child: Text(audioActive ? 'Arrêter le visualiseur' : 'Activer le microphone')),
       ]),
+      section('Transcription en direct', [
+        const Text('Parle en français : les mots reconnus défilent sur le panneau. La reconnaissance utilise le service vocal disponible sur le téléphone.'),
+        Text(speechState),
+        if (transcript.isNotEmpty) Text(transcript),
+        FilledButton(onPressed: speechActive ? _stopSpeech : _startSpeech,
+            child: Text(speechActive ? 'Arrêter la transcription' : 'Démarrer la transcription')),
+      ]),
       section('Météo de Grenoble', [
         const Text('La météo est demandée sur Internet uniquement lorsque tu touches le bouton.'),
         if (weatherState.isNotEmpty) Text(weatherState),
@@ -397,6 +541,27 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
       scheduleCard(0), scheduleCard(1),
     ]),
   );
+}
+
+String cleanSpeechText(String input) {
+  const accents = {'À':'A','Â':'A','Ä':'A','Ç':'C','È':'E','É':'E','Ê':'E','Ë':'E',
+    'Î':'I','Ï':'I','Ô':'O','Ö':'O','Ù':'U','Û':'U','Ü':'U','Ÿ':'Y'};
+  final normalized = normalizeMessage(input.replaceAll('’', "'"));
+  return normalized.runes.map((rune) {
+    final character = String.fromCharCode(rune);
+    final candidate = accents[character] ?? character;
+    return candidate == ' ' || validateMessage('A$candidate') == null ? candidate : ' ';
+  }).join().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+List<String> splitSpeechText(String text) {
+  final chunks = <String>[];
+  for (final word in text.split(' ')) {
+    for (var start = 0; start < word.length; start += 55) {
+      chunks.add(word.substring(start, (start + 55).clamp(0, word.length)));
+    }
+  }
+  return chunks;
 }
 
 class _ScheduleDraft {

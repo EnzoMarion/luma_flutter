@@ -1098,21 +1098,22 @@ class _LumaHomeState extends State<LumaHome> {
           const Text('Luminosité',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
           const Spacer(),
-          Text('${(c.settings.brightness * 100 / 15).round()} %',
+          Text('${colorPanel ? c.settings.rgbBrightness : (c.settings.brightness * 100 / 15).round()} %',
               style: const TextStyle(
                   color: lime, fontWeight: FontWeight.w700, fontSize: 11)),
         ]),
         Slider(
-          value: c.settings.brightness.toDouble(),
+          value: (colorPanel ? c.settings.rgbBrightness : c.settings.brightness).toDouble(),
           semanticFormatterCallback: (value) =>
-              'Luminosité ${(value * 100 / 15).round()} pour cent',
+              'Luminosité ${colorPanel ? value.round() : (value * 100 / 15).round()} pour cent',
           min: 0,
-          max: 15,
-          divisions: 15,
+          max: colorPanel ? 100 : 15,
+          divisions: colorPanel ? 100 : 15,
           onChanged: c.busy
               ? null
-              : (v) =>
-                  c.updateSettings(c.settings.copyWith(brightness: v.round())),
+              : (v) => c.updateSettings(colorPanel
+                  ? c.settings.copyWith(rgbBrightness: v.round(), brightness: (v * 15 / 100).round())
+                  : c.settings.copyWith(brightness: v.round())),
         ),
         const Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
           Text('Faible', style: TextStyle(color: muted, fontSize: 9)),

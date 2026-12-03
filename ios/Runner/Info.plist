@@ -4,6 +4,10 @@
 <dict>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Luma utilise le Bluetooth pour envoyer vos messages à votre panneau LED.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Luma utilise le microphone pour transcrire la parole et l'afficher sur le panneau LED.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Luma transcrit la parole en français pour l'afficher sur le panneau LED.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

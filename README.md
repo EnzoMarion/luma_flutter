@@ -7,10 +7,10 @@ Application de commande d'un panneau LED 32 × 8 piloté par un ESP32 en Bluetoo
 - Recherche et connexion BLE, avec un mode démonstration sans panneau.
 - Après une coupure BLE, trois tentatives de reconnexion espacées sont effectuées ; un bouton permet aussi de réessayer immédiatement. Une déconnexion volontaire annule ces tentatives.
 - Messages fixes ou défilants, réglage de la vitesse et de la luminosité, pictogrammes, dessin, favoris et aperçu 32 × 8 pixels.
-- Le panneau RGB reçoit les six couleurs de l'aperçu et une luminosité convertie sur 100 niveaux ; le MAX7219 conserve son réglage sur 16 niveaux.
+- Le panneau RGB reçoit les six couleurs de l'aperçu et une luminosité réglable de 0 à 100 % par pas de 1 % ; le MAX7219 conserve son réglage sur 16 niveaux.
 - Alphabets latin, cyrillique, grec, hébreu, japonais et coréen dans les réglages. Un favori dans un autre alphabet peut être envoyé sans changer le réglage choisi.
 - Clavier natif du téléphone. Sa langue dépend des claviers installés par l'utilisateur ; l'application ne peut pas forcer l'installation ni le changement de langue sur Android ou iOS.
-- Activités complémentaires dans `lib/activities.dart` : commandes programmées, météo, connexion OBD et visualisation audio. Leur disponibilité dépend du firmware et de la plateforme.
+- Activités complémentaires dans `lib/activities.dart` : commandes programmées, météo, connexion OBD, visualisation audio et transcription vocale française sur le panneau. Leur disponibilité dépend du firmware et de la plateforme.
 - État de connexion annoncé aux lecteurs d'écran, noms des couleurs prononçables et commandes tactiles principales d'au moins 48 pixels logiques.
 
 L'écran physique n'a que 8 lignes. Les caractères non latins complexes sont convertis en pixels sur le téléphone ; leur lisibilité varie selon le glyphe et la matrice.
@@ -37,7 +37,7 @@ flutter pub get
 flutter run
 ```
 
-Configurez l'équipe de signature dans Xcode et utilisez un iPhone pour tester le BLE. La partie iOS n'a pas été compilée ni testée dans l'environnement Windows de ce dépôt. Les fonctions propres à Android, notamment la capture audio via le canal natif, nécessitent une implémentation iOS avant usage.
+Configurez l'équipe de signature dans Xcode et utilisez un iPhone pour tester le BLE et la reconnaissance vocale. La partie iOS n'a pas été compilée ni testée dans l'environnement Windows de ce dépôt. La transcription utilise le service vocal disponible sur le téléphone et peut nécessiter un pack de langue française local. Le visualiseur audio utilise toujours un canal natif propre à Android et nécessite une implémentation iOS avant usage.
 
 ## Code
 

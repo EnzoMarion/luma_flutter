@@ -20,6 +20,14 @@ void main() {
     expect(() => encodeRenderedText(longColumns, 50, ScrollMode.always),
         throwsArgumentError);
   });
+  test('luminosité RGB précise et transcription compatible avec la police', () {
+    expect(encodeCommand('S', 1, '6:50:0:0:1:3:43', 50,
+        ScrollMode.auto, PanelAlphabet.latin, PanelHardware.ws2812b),
+        [[0x0a, 43, 255, 53, 79]]);
+    expect(encodeCommand('S', 1, '6:50:0:0:1:3:43'), [[0x0a, 6]]);
+    expect(cleanSpeechText('Bonjour, Jérémie !'), 'BONJOUR, JEREMIE !');
+    expect(splitSpeechText('A' * 60), ['A' * 55, 'A' * 5]);
+  });
   test('commandes horloge et minuteur du firmware récent', () {
     expect(modePacket(3, 300), [0x40, 3, 44, 1, 0, 0]);
     expect(modePacket(1), [0x40, 1, 0, 0, 0, 0]);

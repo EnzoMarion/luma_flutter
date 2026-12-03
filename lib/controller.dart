@@ -89,6 +89,9 @@ class LumaController extends ChangeNotifier {
           (prefs.getInt('luma.icon') ?? icon).clamp(0, pixelIcons.length - 1);
       settings = settings.copyWith(
         brightness: brightness.clamp(0, 15),
+        rgbBrightness: (prefs.getInt('luma.rgb_brightness') ??
+                (brightness.clamp(0, 15) * 100 / 15).round())
+            .clamp(0, 100),
         colorIndex: (prefs.getInt('luma.preview_color') ?? 0)
             .clamp(0, panelRgbColors.length - 1),
         speedMs: speed.clamp(20, 200),
@@ -261,7 +264,7 @@ class LumaController extends ChangeNotifier {
             : settings.brightness;
         await _transport!.send(
             'S',
-            '$brightness:${settings.speedMs}:${settings.mode.index}:0:1:${settings.colorIndex}',
+            '$brightness:${settings.speedMs}:${settings.mode.index}:0:1:${settings.colorIndex}:${settings.rgbBrightness}',
             settings.speedMs,
             settings.mode,
             settings.alphabet);
@@ -269,7 +272,7 @@ class LumaController extends ChangeNotifier {
         unawaited(_saveDraft());
       }
       final effectivePayload = kind == 'S' && !settings.power
-          ? '0:${settings.speedMs}:${settings.mode.index}:0:0:${settings.colorIndex}'
+          ? '0:${settings.speedMs}:${settings.mode.index}:0:0:${settings.colorIndex}:0'
           : payload;
       await _transport!.send(
           kind,
@@ -384,6 +387,7 @@ class LumaController extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('luma.message', message);
       await prefs.setInt('luma.brightness', settings.brightness);
+      await prefs.setInt('luma.rgb_brightness', settings.rgbBrightness);
       await prefs.setInt('luma.speed', settings.speedMs);
       await prefs.setInt('luma.mode', settings.mode.index);
       await prefs.setInt('luma.alphabet', settings.alphabet.index);
