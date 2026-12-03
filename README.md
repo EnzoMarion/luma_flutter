@@ -37,7 +37,7 @@ flutter pub get
 flutter run
 ```
 
-Configurez l'équipe de signature dans Xcode et utilisez un iPhone pour tester le BLE et la reconnaissance vocale. La partie iOS n'a pas été compilée ni testée dans l'environnement Windows de ce dépôt. La transcription utilise le service vocal disponible sur le téléphone et peut nécessiter un pack de langue française local. Le visualiseur audio utilise toujours un canal natif propre à Android et nécessite une implémentation iOS avant usage.
+Configurez l'équipe de signature dans Xcode et utilisez un iPhone pour tester le BLE et la reconnaissance vocale. La partie iOS n'a pas été compilée ni testée dans l'environnement Windows de ce dépôt. La transcription privilégie la reconnaissance locale en français ; sur Android, elle utilise le service vocal du téléphone si le service local se déconnecte, ce qui peut nécessiter Internet. Le visualiseur audio utilise toujours un canal natif propre à Android et nécessite une implémentation iOS avant usage.
 
 ## Code
 

@@ -48,6 +48,9 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   final SpeechToText speech = SpeechToText();
   bool speechActive = false;
   bool speechSending = false;
+  bool speechOnDevice = true;
+  bool speechErrorPending = false;
+  int speechFailures = 0;
   String speechState = 'Arrêtée';
   String transcript = '';
   String speechHistory = '';
@@ -275,21 +278,29 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
     }
     await _stopAudio();
     await _stopObd();
+    speechOnDevice = true;
+    speechErrorPending = false;
+    speechFailures = 0;
     if (mounted) setState(() { speechState = 'Autorisation du microphone…'; transcript = ''; speechHistory = ''; });
     try {
       final available = await speech.initialize(
         onStatus: (status) {
-          if (!speechActive || (status != SpeechToText.doneStatus && status != SpeechToText.notListeningStatus)) return;
-          speechRestart?.cancel();
-          speechRestart = Timer(const Duration(milliseconds: 350), _listenSpeech);
+          if (!speechActive || speechErrorPending || status != SpeechToText.doneStatus) return;
+          _scheduleSpeechRestart(const Duration(seconds: 1));
         },
         onError: (error) {
           if (!speechActive || !mounted) return;
-          if (error.permanent) {
-            unawaited(_failSpeech('Reconnaissance vocale indisponible : ${error.errorMsg}'));
+          speechErrorPending = true;
+          if (error.errorMsg == 'error_server_disconnected' && speechOnDevice) {
+            speechOnDevice = false;
+            speechFailures = 0;
+            setState(() => speechState = 'À l’écoute · service vocal du téléphone');
+            _scheduleSpeechRestart(const Duration(seconds: 2));
+          } else if (speechErrorNeedsRetry(error.errorMsg) &&
+              (error.errorMsg == 'error_speech_timeout' || error.errorMsg == 'error_no_match' || ++speechFailures <= 3)) {
+            _scheduleSpeechRestart(const Duration(seconds: 2));
           } else {
-            speechRestart?.cancel();
-            speechRestart = Timer(const Duration(seconds: 1), _listenSpeech);
+            unawaited(_failSpeech('Reconnaissance vocale indisponible : ${error.errorMsg}'));
           }
         },
       );
@@ -310,10 +321,12 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
   Future<void> _listenSpeech() async {
     if (!speechActive || !mounted || speech.isListening) return;
     if (!widget.controller.connected) { await _stopSpeech(); return; }
+    speechErrorPending = false;
     try {
       await speech.listen(
         onResult: (result) {
           if (!speechActive || !mounted) return;
+          if (result.recognizedWords.trim().isNotEmpty) speechFailures = 0;
           setState(() {
             transcript = '$speechHistory ${result.recognizedWords}'.trim();
             if (transcript.length > 500) transcript = transcript.substring(transcript.length - 500);
@@ -332,7 +345,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
           }
         },
         listenOptions: SpeechListenOptions(
-          localeId: 'fr_FR', onDevice: true, partialResults: true,
+          localeId: 'fr_FR', onDevice: speechOnDevice, partialResults: true,
           listenMode: ListenMode.dictation,
           listenFor: const Duration(seconds: 50),
           pauseFor: const Duration(seconds: 3),
@@ -341,6 +354,11 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
     } catch (e) {
       await _failSpeech('Écoute impossible : $e');
     }
+  }
+
+  void _scheduleSpeechRestart(Duration delay) {
+    speechRestart?.cancel();
+    speechRestart = Timer(delay, _listenSpeech);
   }
 
   Future<void> _drainSpeech() async {
@@ -527,7 +545,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> with WidgetsBindingObse
         FilledButton(onPressed: audioActive ? _stopAudio : _startAudio, child: Text(audioActive ? 'Arrêter le visualiseur' : 'Activer le microphone')),
       ]),
       section('Transcription en direct', [
-        const Text('Parle en français : les mots reconnus défilent sur le panneau. La reconnaissance utilise le service vocal disponible sur le téléphone.'),
+        const Text('Parle en français : les mots reconnus défilent sur le panneau. La reconnaissance locale est privilégiée ; le service vocal du téléphone peut utiliser Internet si elle échoue.'),
         Text(speechState),
         if (transcript.isNotEmpty) Text(transcript),
         FilledButton(onPressed: speechActive ? _stopSpeech : _startSpeech,
@@ -563,6 +581,12 @@ List<String> splitSpeechText(String text) {
   }
   return chunks;
 }
+
+bool speechErrorNeedsRetry(String error) => const {
+  'error_speech_timeout', 'error_no_match', 'error_busy',
+  'error_client', 'error_server', 'error_server_disconnected',
+  'error_network', 'error_network_timeout',
+}.contains(error);
 
 class _ScheduleDraft {
   int hour;

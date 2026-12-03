@@ -27,6 +27,9 @@ void main() {
     expect(encodeCommand('S', 1, '6:50:0:0:1:3:43'), [[0x0a, 6]]);
     expect(cleanSpeechText('Bonjour, Jérémie !'), 'BONJOUR, JEREMIE !');
     expect(splitSpeechText('A' * 60), ['A' * 55, 'A' * 5]);
+    expect(speechErrorNeedsRetry('error_speech_timeout'), isTrue);
+    expect(speechErrorNeedsRetry('error_server_disconnected'), isTrue);
+    expect(speechErrorNeedsRetry('error_permission'), isFalse);
   });
   test('commandes horloge et minuteur du firmware récent', () {
     expect(modePacket(3, 300), [0x40, 3, 44, 1, 0, 0]);
